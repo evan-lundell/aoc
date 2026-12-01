@@ -1,3 +1,4 @@
+use anyhow::Result;
 use clap::{Parser, Subcommand};
 
 mod scaffold;
@@ -22,11 +23,13 @@ enum Commands {
     },
 }
 
-fn main() {
+fn main() -> Result<()> {
     let args = Args::parse();
     match args.command {
         Commands::New { year, day } => {
-            scaffold::new_day(year, day);
+            scaffold::new_day(year, day)?;
         }
     }
+
+    Ok(())
 }
