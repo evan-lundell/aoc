@@ -3,6 +3,8 @@ use clap::{Parser, Subcommand};
 
 mod scaffold;
 
+// scaffold: new years are inserted above this line
+
 #[derive(Parser)]
 struct Args {
     #[command(subcommand)]

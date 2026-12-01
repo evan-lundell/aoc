@@ -7,6 +7,14 @@ use std::path::Path;
 const DAY_TEMPLATE: &str = include_str!("../templates/day.rs.tmpl");
 const MOD_TEMPLATE: &str = include_str!("../templates/mod.rs.tmpl");
 
+const MOD_FILE_MARKER: &str = "// scaffold: new modules are inserted above this line";
+const MAIN_FILE_MARKER: &str = "// scaffold: new years are inserted above this line";
+
+enum MarkerInsertResult {
+    Inserted,
+    AlreadyPresent,
+}
+
 pub fn new_day(year: u32, day: u32) -> Result<()> {
     let padded_day = format!("{:02}", day);
     let root_path = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -31,7 +39,7 @@ pub fn new_day(year: u32, day: u32) -> Result<()> {
         fs::write(&year_mod_file_path, &mod_file_contents).with_context(|| {
             format!("unable to create mod file {}", year_mod_file_path.display())
         })?;
-        print!("Mod file {} created", year_mod_file_path.display());
+        println!("Mod file {} created", year_mod_file_path.display());
     }
 
     let mut day_file = OpenOptions::new()
@@ -57,6 +65,34 @@ pub fn new_day(year: u32, day: u32) -> Result<()> {
         println!("Input file {} created", input_file_path.display());
     }
 
+    let mod_file_line_to_insert = format!("pub mod d{padded_day};");
+    match insert_above_marker(
+        &year_mod_file_path,
+        MOD_FILE_MARKER,
+        &mod_file_line_to_insert,
+    )? {
+        MarkerInsertResult::Inserted => {
+            println!("Inserted '{mod_file_line_to_insert}' into mod file")
+        }
+        MarkerInsertResult::AlreadyPresent => {
+            println!("'{mod_file_line_to_insert}' already present in mod file")
+        }
+    }
+
+    let main_file_line_to_insert = format!("mod y{year};");
+    match insert_above_marker(
+        &root_path.join("src/main.rs"),
+        MAIN_FILE_MARKER,
+        &main_file_line_to_insert,
+    )? {
+        MarkerInsertResult::Inserted => {
+            println!("Inserted '{main_file_line_to_insert}' into main file")
+        }
+        MarkerInsertResult::AlreadyPresent => {
+            println!("'{main_file_line_to_insert}' already present in main file")
+        }
+    }
+
     Ok(())
 }
 
@@ -64,4 +100,30 @@ fn replace_placeholders(text: &str, year: u32, day: u32, padded_day: &str) -> St
     text.replace("{{YEAR}}", &year.to_string())
         .replace("{{DAY}}", &day.to_string())
         .replace("{{DAY_PADDED}}", padded_day)
+}
+
+fn insert_above_marker(
+    file_path: &Path,
+    marker_text: &str,
+    line_to_insert: &str,
+) -> Result<MarkerInsertResult> {
+    let mut file_content = fs::read_to_string(file_path)
+        .with_context(|| format!("unable to read file {}", file_path.display()))?;
+
+    if file_content
+        .lines()
+        .any(|line| line.trim() == line_to_insert.trim())
+    {
+        return Ok(MarkerInsertResult::AlreadyPresent);
+    }
+
+    let position = file_content
+        .find(marker_text)
+        .with_context(|| format!("marker not found in file {}", file_path.display()))?;
+    file_content.insert_str(position, &format!("{line_to_insert}\n"));
+
+    fs::write(file_path, file_content)
+        .with_context(|| format!("unable to write to file {}", file_path.display()))?;
+
+    Ok(MarkerInsertResult::Inserted)
 }
