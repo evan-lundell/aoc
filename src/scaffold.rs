@@ -10,8 +10,8 @@ const DAY_TEMPLATE: &str = include_str!("../templates/day.rs.tmpl");
 const MOD_TEMPLATE: &str = include_str!("../templates/mod.rs.tmpl");
 
 const MOD_FILE_MOD_MARKER: &str = "// scaffold: new modules are inserted above this line";
-// const MOD_FILE_GET_DAY_MARKER: &str = "        // scaffold: new days are inserted above this line";
-// const RUNNER_FILE_YEAR_MARKER: &str = "        // scaffold: new years are inserted above this line";
+const MOD_FILE_GET_DAY_MARKER: &str = "        // scaffold: new days are inserted above this line";
+const RUNNER_FILE_YEAR_MARKER: &str = "        // scaffold: new years are inserted above this line";
 const MAIN_FILE_MARKER: &str = "// scaffold: new years are inserted above this line";
 
 enum MarkerInsertResult {
@@ -30,6 +30,7 @@ pub fn new_day(year: u32, day: u32) -> Result<()> {
     let input_folder_path = input_file_path
         .parent()
         .with_context(|| format!("unable to get parent for {}", input_file_path.display()))?;
+    let runner_file_path = root_path.join("src/runner.rs");
 
     if day_file_path.exists() {
         bail!("{} already exists", day_file_path.display());
@@ -96,6 +97,35 @@ pub fn new_day(year: u32, day: u32) -> Result<()> {
         }
         MarkerInsertResult::AlreadyPresent => {
             println!("'{main_file_line_to_insert}' already present in main file")
+        }
+    }
+
+    let mod_file_get_day_line =
+        format!("        {day} => Some((d{padded_day}::part1, d{padded_day}::part2)),");
+    match insert_above_marker(
+        &year_mod_file_path,
+        MOD_FILE_GET_DAY_MARKER,
+        &mod_file_get_day_line,
+    )? {
+        MarkerInsertResult::Inserted => {
+            println!("Inserted '{mod_file_get_day_line}' into mod file")
+        }
+        MarkerInsertResult::AlreadyPresent => {
+            println!("'{mod_file_get_day_line}' already present in mod file")
+        }
+    }
+
+    let runner_file_line = format!("        {year} => crate::y{year}::get_day(day),");
+    match insert_above_marker(
+        &runner_file_path,
+        RUNNER_FILE_YEAR_MARKER,
+        &runner_file_line,
+    )? {
+        MarkerInsertResult::Inserted => {
+            println!("Inserted '{runner_file_line}' into runner file")
+        }
+        MarkerInsertResult::AlreadyPresent => {
+            println!("'{runner_file_line}' already present in runner file")
         }
     }
 
