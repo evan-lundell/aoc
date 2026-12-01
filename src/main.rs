@@ -1,5 +1,7 @@
 use clap::{Parser, Subcommand};
 
+mod scaffold;
+
 #[derive(Parser)]
 struct Args {
     #[command(subcommand)]
@@ -22,9 +24,9 @@ enum Commands {
 
 fn main() {
     let args = Args::parse();
-    match &args.command {
+    match args.command {
         Commands::New { year, day } => {
-            println!("New called with '{year}' and '{day:02}'");
+            scaffold::new_day(year, day);
         }
     }
 }
