@@ -3,6 +3,7 @@ use clap::{Parser, Subcommand};
 
 mod scaffold;
 
+mod y2026;
 // scaffold: new years are inserted above this line
 
 #[derive(Parser)]
