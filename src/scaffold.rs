@@ -4,10 +4,14 @@ use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::Path;
 
+use crate::paths;
+
 const DAY_TEMPLATE: &str = include_str!("../templates/day.rs.tmpl");
 const MOD_TEMPLATE: &str = include_str!("../templates/mod.rs.tmpl");
 
-const MOD_FILE_MARKER: &str = "// scaffold: new modules are inserted above this line";
+const MOD_FILE_MOD_MARKER: &str = "// scaffold: new modules are inserted above this line";
+// const MOD_FILE_GET_DAY_MARKER: &str = "        // scaffold: new days are inserted above this line";
+// const RUNNER_FILE_YEAR_MARKER: &str = "        // scaffold: new years are inserted above this line";
 const MAIN_FILE_MARKER: &str = "// scaffold: new years are inserted above this line";
 
 enum MarkerInsertResult {
@@ -17,13 +21,15 @@ enum MarkerInsertResult {
 
 pub fn new_day(year: u32, day: u32) -> Result<()> {
     let padded_day = format!("{:02}", day);
-    let root_path = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root_path = paths::get_project_root();
 
     let year_folder_path = root_path.join(format!("src/y{year}"));
     let year_mod_file_path = year_folder_path.join("mod.rs");
     let day_file_path = year_folder_path.join(format!("d{padded_day}.rs"));
-    let input_folder_path = root_path.join(format!("inputs/{year}"));
-    let input_file_path = input_folder_path.join(format!("d{padded_day}.txt"));
+    let input_file_path = paths::get_input_file_path(year, day);
+    let input_folder_path = input_file_path
+        .parent()
+        .with_context(|| format!("unable to get parent for {}", input_file_path.display()))?;
 
     if day_file_path.exists() {
         bail!("{} already exists", day_file_path.display());
@@ -31,7 +37,7 @@ pub fn new_day(year: u32, day: u32) -> Result<()> {
 
     fs::create_dir_all(&year_folder_path)
         .with_context(|| format!("unable to create directory {}", year_folder_path.display()))?;
-    fs::create_dir_all(&input_folder_path)
+    fs::create_dir_all(input_folder_path)
         .with_context(|| format!("unable to create directory {}", input_folder_path.display()))?;
 
     if !year_mod_file_path.exists() {
@@ -68,7 +74,7 @@ pub fn new_day(year: u32, day: u32) -> Result<()> {
     let mod_file_line_to_insert = format!("pub mod d{padded_day};");
     match insert_above_marker(
         &year_mod_file_path,
-        MOD_FILE_MARKER,
+        MOD_FILE_MOD_MARKER,
         &mod_file_line_to_insert,
     )? {
         MarkerInsertResult::Inserted => {
