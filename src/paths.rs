@@ -5,6 +5,6 @@ pub fn get_project_root() -> &'static Path {
 }
 
 pub fn get_input_file_path(year: u32, day: u32) -> PathBuf {
-    let padded_day = format!("{:02}", day);
+    let padded_day = format!("{day:02}");
     get_project_root().join(format!("inputs/{year}/d{padded_day}.txt"))
 }

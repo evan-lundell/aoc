@@ -35,11 +35,8 @@ pub fn run(year: u32, day: u32, part: Option<u32>) -> Result<()> {
         let start = Instant::now();
         let output = function(&input);
         let duration = start.elapsed();
-        println!(
-            "Year {}, day {}, part {} finished in {:?}",
-            year, day, part, duration
-        );
-        println!("Answer: {}", output);
+        println!("Year {year}, day {day}, part {part} finished in {duration:?}");
+        println!("Answer: {output}");
     }
 
     Ok(())
