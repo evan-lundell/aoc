@@ -1,7 +1,12 @@
 // https://adventofcode.com/2026/day/1
 use std::{cmp::Reverse, collections::HashMap};
 
-pub fn part1(input: &str) -> String {
+enum SortDirection {
+    Ascending,
+    Descending,
+}
+
+fn solve(input: &str, direction: SortDirection) -> u64 {
     let mut id_map: HashMap<u64, u32> = HashMap::new();
     for line in input.lines() {
         let id: u64 = line.parse().expect("not a valid number");
@@ -12,15 +17,20 @@ pub fn part1(input: &str) -> String {
     }
 
     let mut counts: Vec<_> = id_map.iter().collect();
-    counts.sort_by_key(|entry| Reverse(entry.1));
+    match direction {
+        SortDirection::Ascending => counts.sort_by_key(|entry| entry.1),
+        SortDirection::Descending => counts.sort_by_key(|entry| Reverse(entry.1)),
+    }
 
-    let result: u64 = counts.iter().map(|entry| entry.0).take(3).product();
-
-    format!("{result}")
+    counts.iter().map(|entry| entry.0).take(3).product()
 }
 
-pub fn part2(_input: &str) -> String {
-    todo!()
+pub fn part1(input: &str) -> String {
+    format!("{}", solve(input, SortDirection::Descending))
+}
+
+pub fn part2(input: &str) -> String {
+    format!("{}", solve(input, SortDirection::Ascending))
 }
 
 #[cfg(test)]
@@ -54,10 +64,30 @@ mod tests {
         assert_eq!(part1(sample_input), expected_output);
     }
 
-    // #[test]
-    // fn test_part2() {
-    //     let sample_input = "";
-    //     let expected_output = "";
-    //     assert_eq!(part2(sample_input), expected_output);
-    // }
+    #[test]
+    fn test_part2() {
+        let sample_input = "57
+57
+55
+57
+76
+78
+57
+45
+43
+78
+43
+76
+43
+78
+57
+45
+57
+76
+43
+43
+76";
+        let expected_output = "193050";
+        assert_eq!(part2(sample_input), expected_output);
+    }
 }
