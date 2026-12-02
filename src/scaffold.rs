@@ -4,6 +4,7 @@ use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::Path;
 
+use crate::download;
 use crate::paths;
 
 const DAY_TEMPLATE: &str = include_str!("../templates/day.rs.tmpl");
@@ -90,6 +91,12 @@ pub fn new_day(year: u32, day: u32) -> Result<()> {
         RUNNER_FILE_YEAR_MARKER,
         &format!("        {year} => crate::y{year}::get_day(day),"),
     )?;
+
+    if let Err(err) = download::download_and_write_input_file(year, day) {
+        eprintln!(
+            "Downloading the input for year {year} day {day} failed with the following error: {err:#}\nRun `cargo input {year} {day}` to try again."
+        );
+    }
 
     Ok(())
 }

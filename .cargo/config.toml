@@ -1,3 +1,4 @@
 [alias]
 scaffold = "run -- new"
 solve = "run --release -- solve"
+input = "run -- fetch"
