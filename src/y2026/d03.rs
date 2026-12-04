@@ -27,21 +27,23 @@ fn is_marked(grid: &Grid, row: usize, col: usize) -> bool {
     grid.get(row, col) == Some('#')
 }
 
-/// Counts the upright squares by finding a marked square and testing if it is the top left corner of any square
-fn count_upright_squares(grid: &Grid) -> usize {
+// Counts the number of squares a grid, where a square is four marked corners. Squares can be upright (ex: (1,1), (1,3), (3,1), (3,3))
+// or rotated (ex: (0,1), (1,0), (2,1), (1, 2)). Units shifted represents the max number a cells a marked cell can shift to make a square
+fn count_squares_with_shift(grid: &Grid, units_shifted: usize) -> usize {
     let mut squares = 0;
-    for row_index in 0..(grid.height - 1) {
-        for col_index in 0..(grid.width - 1) {
+    for row_index in 0..(grid.height - 1 - units_shifted) {
+        for col_index in units_shifted..grid.width {
             if !is_marked(grid, row_index, col_index) {
                 continue;
             }
 
+            let left_col = col_index - units_shifted;
             squares += ((col_index + 1)..grid.width)
                 .filter(|&next_index| {
-                    let side_length = next_index - col_index;
-                    is_marked(grid, row_index, next_index)
-                        && is_marked(grid, row_index + side_length, col_index)
-                        && is_marked(grid, row_index + side_length, col_index + side_length)
+                    let side_length = next_index - left_col;
+                    is_marked(grid, row_index + units_shifted, next_index)
+                        && is_marked(grid, (row_index + side_length) - units_shifted, left_col)
+                        && is_marked(grid, row_index + side_length, next_index - units_shifted)
                 })
                 .count();
         }
@@ -50,42 +52,16 @@ fn count_upright_squares(grid: &Grid) -> usize {
     squares
 }
 
-/// Counts the number of rotated squares by finding a marked cell and attempting to rotate the square by hypothetically moving the marked cell to the left,
-/// finding how far it shifted, and using that value to see if the same shift applied to three other marked cells makes a square
-fn count_rotated_squares(grid: &Grid) -> usize {
-    let mut squares = 0;
-    for row_index in 0..(grid.height - 2) {
-        for col_index in 0..grid.width {
-            if !is_marked(grid, row_index, col_index) {
-                continue;
-            }
-
-            let max_shift = col_index.min(grid.height - 2 - row_index);
-            for units_shifted in 1..=max_shift {
-                let left_col = col_index - units_shifted;
-                squares += ((col_index + 1)..grid.width)
-                    .filter(|&next_index| {
-                        let side_length = next_index - left_col;
-                        is_marked(grid, row_index + units_shifted, next_index)
-                            && is_marked(grid, (row_index + side_length) - units_shifted, left_col)
-                            && is_marked(grid, row_index + side_length, next_index - units_shifted)
-                    })
-                    .count();
-            }
-        }
-    }
-
-    squares
-}
-
 pub fn part1(input: &str) -> String {
-    count_upright_squares(&Grid::parse(input)).to_string()
+    count_squares_with_shift(&Grid::parse(input), 0).to_string()
 }
 
 pub fn part2(input: &str) -> String {
     let grid = Grid::parse(input);
-    let total_count = count_upright_squares(&grid) + count_rotated_squares(&grid);
-    total_count.to_string()
+    (0..=(grid.height.min(grid.width)) - 2)
+        .map(|units_shifted| count_squares_with_shift(&grid, units_shifted))
+        .sum::<usize>()
+        .to_string()
 }
 
 #[cfg(test)]
