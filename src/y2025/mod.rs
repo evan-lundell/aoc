@@ -1,0 +1,13 @@
+// 2025
+use crate::runner::Solution;
+
+pub mod d01;
+// scaffold: new modules are inserted above this line
+
+pub fn get_day(day: u32) -> Option<(Solution, Solution)> {
+    match day {
+        1 => Some((d01::part1, d01::part2)),
+        // scaffold: new days are inserted above this line
+        _ => None,
+    }
+}

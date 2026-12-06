@@ -6,6 +6,7 @@ mod paths;
 mod runner;
 mod scaffold;
 
+mod y2025;
 mod y2026;
 // scaffold: new years are inserted above this line
 

@@ -8,6 +8,7 @@ pub type Solution = fn(&str) -> String;
 fn get_functions(year: u32, day: u32) -> Option<(Solution, Solution)> {
     match year {
         2026 => crate::y2026::get_day(day),
+        2025 => crate::y2025::get_day(day),
         // scaffold: new years are inserted above this line
         _ => None,
     }
