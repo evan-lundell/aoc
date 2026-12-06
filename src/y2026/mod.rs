@@ -6,6 +6,7 @@ pub mod d02;
 pub mod d03;
 pub mod d04;
 pub mod d05;
+pub mod d06;
 // scaffold: new modules are inserted above this line
 
 pub fn get_day(day: u32) -> Option<(Solution, Solution)> {
@@ -15,6 +16,7 @@ pub fn get_day(day: u32) -> Option<(Solution, Solution)> {
         3 => Some((d03::part1, d03::part2)),
         4 => Some((d04::part1, d04::part2)),
         5 => Some((d05::part1, d05::part2)),
+        6 => Some((d06::part1, d06::part2)),
         // scaffold: new days are inserted above this line
         _ => None,
     }
