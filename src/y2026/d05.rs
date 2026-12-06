@@ -169,7 +169,7 @@ mod tests {
         }
 
         for err_case in err_cases {
-            assert_eq!(err_case.parse::<Button>().is_err(), true);
+            assert!(err_case.parse::<Button>().is_err());
         }
 
         Ok(())
