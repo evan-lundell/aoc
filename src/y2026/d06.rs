@@ -1,12 +1,43 @@
 // https://adventofcode.com/2026/day/6
 use anyhow::{Context, Result};
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::fmt;
 use std::ops::{Add, Sub};
 use std::str::FromStr;
 
-#[derive(Default)]
-struct Graph {
-    adjacency: HashMap<usize, HashSet<usize>>,
+const LIGHTS_IN_3X3_GRID: usize = 9;
+
+#[derive(Debug, Clone, Copy)]
+struct Orientation {
+    swap_axes: bool,
+    reverse_x: bool,
+    reverse_y: bool,
+}
+
+impl Orientation {
+    fn apply(self, coords: Coords) -> Coords {
+        let new_coords = if self.swap_axes {
+            Coords {
+                x: coords.y,
+                y: coords.x,
+            }
+        } else {
+            coords
+        };
+        Coords {
+            x: if self.reverse_x {
+                -new_coords.x
+            } else {
+                new_coords.x
+            },
+            y: if self.reverse_y {
+                -new_coords.y
+            } else {
+                new_coords.y
+            },
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -35,6 +66,17 @@ impl Sub for Coords {
     }
 }
 
+impl fmt::Display for Coords {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{},{}", self.x, self.y)
+    }
+}
+
+#[derive(Default)]
+struct Graph {
+    adjacency: HashMap<usize, HashSet<usize>>,
+}
+
 impl Graph {
     fn new() -> Self {
         Self::default()
@@ -61,18 +103,17 @@ impl Graph {
 
     fn bfs(&self, start: usize) -> HashMap<usize, usize> {
         let mut queue = VecDeque::new();
-        let mut visited = HashSet::new();
         let mut distance_map = HashMap::new();
 
-        visited.insert(start);
         queue.push_back(start);
         distance_map.insert(start, 0);
 
         while let Some(next) = queue.pop_front() {
             if let Some(neighbors) = self.adjacency.get(&next) {
+                let current_distance = distance_map[&next];
                 for &neighbor in neighbors {
-                    if visited.insert(neighbor) {
-                        distance_map.insert(neighbor, distance_map[&next] + 1);
+                    if let Entry::Vacant(entry) = distance_map.entry(neighbor) {
+                        entry.insert(current_distance + 1);
                         queue.push_back(neighbor);
                     }
                 }
@@ -125,7 +166,9 @@ impl FromStr for Graph {
 
 pub fn part1(input: &str) -> String {
     let mut g = input.parse::<Graph>().expect("unable to parse graph");
-    while g.adjacency.len() > 9 {
+
+    // Layers are peeled away until the grid is 3x3. Then, the only light with 4 neighbors is the center
+    while g.adjacency.len() > LIGHTS_IN_3X3_GRID {
         let light_ids_to_delete: Vec<usize> = g
             .adjacency
             .keys()
@@ -147,56 +190,62 @@ pub fn part1(input: &str) -> String {
 
 fn get_coords_from_distances(d1: usize, d2: usize, s: usize) -> Coords {
     Coords {
-        x: ((s + d1 - d2) / 2) as i64,
-        y: ((d1 + d2 - s) / 2) as i64,
+        x: i64::try_from((s + d1 - d2) / 2).expect("x coordinate doesn't fit in i64"),
+        y: i64::try_from((d1 + d2 - s) / 2).expect("y coordinate doesn't fit in i64"),
     }
 }
 
-fn transform(coords: Coords, swap_axes: bool, reverse_x: bool, reverse_y: bool) -> Coords {
-    let mut new_coords = coords;
-    if swap_axes {
-        new_coords.x = coords.y;
-        new_coords.y = coords.x;
-    }
-    if reverse_x {
-        new_coords.x *= -1;
-    }
-    if reverse_y {
-        new_coords.y *= -1;
+fn find_orientation(
+    move_one_relative: Coords,
+    move_one_actual: Coords,
+    move_two_relative: Coords,
+    move_two_actual: Coords,
+) -> Option<Orientation> {
+    for swap_axes in [false, true] {
+        for reverse_x in [false, true] {
+            for reverse_y in [false, true] {
+                let orientation = Orientation {
+                    swap_axes,
+                    reverse_x,
+                    reverse_y,
+                };
+                if move_one_actual == orientation.apply(move_one_relative)
+                    && move_two_actual == orientation.apply(move_two_relative)
+                {
+                    return Some(orientation);
+                }
+            }
+        }
     }
 
-    new_coords
+    None
 }
 
 fn find_light_coords(
     light_id: usize,
     input: &str,
     known_coords: &HashMap<usize, Coords>,
-) -> String {
+) -> Option<Coords> {
     let graph = input.parse::<Graph>().expect("failed to parse graph");
     let steps_per_side = graph.side_length() - 1;
-    let corners: Vec<usize> = graph.corners();
+    let corners = graph.corners();
     let origin_corner = corners[0];
     let distances_from_origin = graph.bfs(origin_corner);
     let adjacent_corner = corners
-        .iter()
-        .find(|&c| {
+        .into_iter()
+        .find(|c| {
             distances_from_origin
                 .get(c)
                 .is_some_and(|&distance| distance == steps_per_side)
         })
         .expect("failed to find adjacent corner");
-    let distances_from_adjacent_corner = graph.bfs(*adjacent_corner);
+    let distances_from_adjacent_corner = graph.bfs(adjacent_corner);
 
     let mut coords_map = HashMap::new();
     for id in [1, 2, 3, light_id] {
-        let d1 = distances_from_origin
-            .get(&id)
-            .expect("failed to find distance from origin");
-        let d2 = distances_from_adjacent_corner
-            .get(&id)
-            .expect("failed to find distance from adjacent corner");
-        coords_map.insert(id, get_coords_from_distances(*d1, *d2, steps_per_side));
+        let d1 = distances_from_origin[&id];
+        let d2 = distances_from_adjacent_corner[&id];
+        coords_map.insert(id, get_coords_from_distances(d1, d2, steps_per_side));
     }
 
     let one_to_two_relative = coords_map[&2] - coords_map[&1];
@@ -205,23 +254,13 @@ fn find_light_coords(
     let one_to_three_actual = known_coords[&3] - known_coords[&1];
     let one_to_target_relative = coords_map[&light_id] - coords_map[&1];
 
-    for swap_axes in [false, true] {
-        for reverse_x in [false, true] {
-            for reverse_y in [false, true] {
-                if one_to_three_actual
-                    == transform(one_to_three_relative, swap_axes, reverse_x, reverse_y)
-                    && one_to_two_actual
-                        == transform(one_to_two_relative, swap_axes, reverse_x, reverse_y)
-                {
-                    let transformed_coords = known_coords[&1]
-                        + transform(one_to_target_relative, swap_axes, reverse_x, reverse_y);
-                    return format!("{},{}", transformed_coords.x, transformed_coords.y);
-                }
-            }
-        }
-    }
-
-    String::new()
+    let orientation = find_orientation(
+        one_to_two_relative,
+        one_to_two_actual,
+        one_to_three_relative,
+        one_to_three_actual,
+    )?;
+    Some(known_coords[&1] + orientation.apply(one_to_target_relative))
 }
 
 pub fn part2(input: &str) -> String {
@@ -231,6 +270,8 @@ pub fn part2(input: &str) -> String {
         (3, Coords { x: 56, y: 35 }),
     ]);
     find_light_coords(2026, input, &known_coords)
+        .expect("failed to find coordinates")
+        .to_string()
 }
 
 #[cfg(test)]
@@ -259,11 +300,9 @@ mod tests {
             (2, Coords { x: 10, y: 22 }),
             (3, Coords { x: 12, y: 20 }),
         ]);
-        let expected_output = "12,22";
-
         assert_eq!(
             find_light_coords(7, SAMPLE_INPUT, &known_coords),
-            expected_output
+            Some(Coords { x: 12, y: 22 })
         );
     }
 }
