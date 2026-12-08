@@ -3,6 +3,8 @@ use std::str::FromStr;
 
 use anyhow::{Context, Error, Result, bail};
 
+const START_MODIFIER: usize = 100_000_000_000_000;
+
 #[derive(Debug)]
 struct PasswordInfo {
     seed: String,
@@ -41,31 +43,54 @@ impl FromStr for PasswordInfo {
     }
 }
 
-fn find_password(password_info: &PasswordInfo) -> String {
-    let mut password_vec: Vec<_> = password_info.seed.chars().collect();
-    let mut n = 1;
-    while password_vec.len() < password_info.start + password_info.length {
-        let old_length = password_vec.len();
-        password_vec.extend_from_within((n - 1)..((n - 1) + n));
-        password_vec[old_length..].reverse();
-        n += 1;
+fn find_password_smart(password_info: &PasswordInfo) -> String {
+    let mut password: Vec<char> = Vec::new();
+    for password_index in 0..password_info.length {
+        let mut index = (password_info.start - 1) + password_index;
+        loop {
+            if let Some(c) = password_info.seed.chars().nth(index) {
+                password.push(c);
+                break;
+            }
+
+            index = find_previous_index(index, password_info.seed.len());
+        }
     }
 
-    password_vec[(password_info.start - 1)..((password_info.start - 1) + password_info.length)]
-        .iter()
-        .collect()
+    password.iter().collect()
+}
+
+fn find_previous_index(index: usize, original_seed_length: usize) -> usize {
+    let index_in_added_chars = index - original_seed_length;
+    let n = step_added(index_in_added_chars);
+    let total_characters_added = total_characters_added(n);
+    let index_in_step = n - (total_characters_added - (index_in_added_chars));
+    n + (n - (index_in_step + 1)) - 1
+}
+
+fn step_added(index: usize) -> usize {
+    // (u64::isqrt((8 * (index + 1) + 1 - 1) as u64) / 2) as usize
+    ((usize::isqrt(8 * (index) + 1) - 1) / 2) + 1
+}
+
+fn total_characters_added(n: usize) -> usize {
+    (n * (n + 1)) / 2
 }
 
 pub fn part1(input: &str) -> String {
-    find_password(
+    find_password_smart(
         &input
             .parse::<PasswordInfo>()
             .expect("failed to parse password info from input"),
     )
 }
 
-pub fn part2(_input: &str) -> String {
-    todo!()
+pub fn part2(input: &str) -> String {
+    let mut password_info = input
+        .parse::<PasswordInfo>()
+        .expect("failed to parse password info from input");
+    password_info.start += START_MODIFIER;
+    find_password_smart(&password_info)
 }
 
 #[cfg(test)]
@@ -85,7 +110,7 @@ Password length: 8";
 
     #[test]
     fn test_part2() {
-        let expected_output = "";
+        let expected_output = "edebcaac";
         assert_eq!(part2(SAMPLE_INPUT), expected_output);
     }
 }
