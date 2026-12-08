@@ -1,8 +1,9 @@
 // https://adventofcode.com/2026/day/7
 use anyhow::{Context, Error, Result};
-use std::collections::{HashMap, VecDeque};
+use num_rational::Rational64;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::fmt;
-use std::ops::Add;
+use std::ops::{Add, Div, Mul, Sub};
 use std::str::FromStr;
 
 const LOCATION_INDEX: usize = 0;
@@ -12,6 +13,96 @@ const OFFSET_FROM_INDEX: usize = 4;
 const BETWEEN_FIRST_LOCATION_INDEX: usize = 3;
 const BETWEEN_SECOND_LOCATION_INDEX: usize = 5;
 const SHOVEL: &str = "SHOVEL";
+const X: &str = "X";
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Linear {
+    coef: Rational64,
+    constant: Rational64,
+}
+
+impl Linear {
+    fn number(constant: Rational64) -> Self {
+        Self {
+            coef: Rational64::from_integer(0),
+            constant,
+        }
+    }
+
+    fn symbol() -> Self {
+        Self {
+            coef: Rational64::from_integer(1),
+            constant: Rational64::from_integer(0),
+        }
+    }
+
+    fn as_number(self) -> Option<Rational64> {
+        if self.coef == Rational64::from_integer(0) {
+            Some(self.constant)
+        } else {
+            None
+        }
+    }
+
+    fn substitute(self, value: Rational64) -> Self {
+        Self {
+            coef: Rational64::from_integer(0),
+            constant: self.coef * value + self.constant,
+        }
+    }
+
+    fn solve_eq(self, other: Self) -> Option<Rational64> {
+        if self.coef == other.coef {
+            None
+        } else {
+            Some((other.constant - self.constant) / (self.coef - other.coef))
+        }
+    }
+}
+
+impl Add for Linear {
+    type Output = Self;
+
+    fn add(self, rhs: Self) -> Self::Output {
+        Self {
+            coef: self.coef + rhs.coef,
+            constant: self.constant + rhs.constant,
+        }
+    }
+}
+
+impl Sub for Linear {
+    type Output = Self;
+
+    fn sub(self, rhs: Self) -> Self::Output {
+        Self {
+            coef: self.coef - rhs.coef,
+            constant: self.constant - rhs.constant,
+        }
+    }
+}
+
+impl Mul<Rational64> for Linear {
+    type Output = Self;
+
+    fn mul(self, rhs: Rational64) -> Self::Output {
+        Self {
+            coef: self.coef * rhs,
+            constant: self.constant * rhs,
+        }
+    }
+}
+
+impl Div<Rational64> for Linear {
+    type Output = Self;
+
+    fn div(self, rhs: Rational64) -> Self::Output {
+        Self {
+            coef: self.coef / rhs,
+            constant: self.constant / rhs,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy)]
 struct Coords {
@@ -51,6 +142,13 @@ impl Coords {
             y: self.y.midpoint(other_coords.y),
         }
     }
+
+    fn component(self, axis: Axis) -> i64 {
+        match axis {
+            Axis::X => i64::from(self.x),
+            Axis::Y => i64::from(self.y),
+        }
+    }
 }
 
 impl Add for Coords {
@@ -80,8 +178,46 @@ enum Command<'a> {
     },
 }
 
-fn parse_commands(input: &str) -> Result<HashMap<&str, Command<'_>>> {
-    let mut commands = HashMap::new();
+impl<'a> Command<'a> {
+    fn location(&self) -> &'a str {
+        match self {
+            Self::At { location, .. }
+            | Self::From { location, .. }
+            | Self::Between { location, .. } => location,
+        }
+    }
+
+    fn names(&self) -> Vec<&'a str> {
+        match self {
+            Self::At { location, .. } => vec![location],
+            Self::From {
+                location,
+                from_location,
+                ..
+            } => vec![location, from_location],
+            Self::Between {
+                location,
+                first_location,
+                second_location,
+            } => vec![location, first_location, second_location],
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Axis {
+    X,
+    Y,
+}
+
+enum Outcome<'a> {
+    Learned { location: &'a str, value: Linear },
+    SolvedT(Rational64),
+    Nothing,
+}
+
+fn parse_commands(input: &str) -> Result<Vec<Command<'_>>> {
+    let mut commands = Vec::new();
     for line in input.lines() {
         let split: Vec<_> = line.split(' ').collect();
         let location = split[LOCATION_INDEX];
@@ -105,15 +241,15 @@ fn parse_commands(input: &str) -> Result<HashMap<&str, Command<'_>>> {
                     .with_context(|| format!("failed to parse coords {}", split[COMMAND_INDEX]))?,
             },
         };
-        commands.insert(location, command);
+        commands.push(command);
     }
 
     Ok(commands)
 }
 
-fn find_shovel(commands: &HashMap<&str, Command<'_>>) -> Coords {
+fn find_location(location_name: &str, commands: &HashMap<&str, &Command<'_>>) -> Coords {
     let mut command_queue = VecDeque::new();
-    command_queue.push_back(&commands[SHOVEL]);
+    command_queue.push_back(&commands[location_name]);
     let mut location_map: HashMap<&str, Coords> = HashMap::new();
 
     while let Some(command) = command_queue.pop_front() {
@@ -161,15 +297,158 @@ fn find_shovel(commands: &HashMap<&str, Command<'_>>) -> Coords {
         }
     }
 
-    location_map[SHOVEL]
+    location_map[location_name]
+}
+
+fn solve_outcome<'a>(linear1: Linear, linear2: Linear) -> Outcome<'a> {
+    linear1
+        .solve_eq(linear2)
+        .map_or(Outcome::Nothing, Outcome::SolvedT)
+}
+
+fn examine<'a>(
+    command: &Command<'a>,
+    axis: Axis,
+    known_values: &HashMap<&'a str, Linear>,
+) -> Outcome<'a> {
+    match command {
+        Command::At { location, point } => {
+            let value = Linear::number(Rational64::from_integer(point.component(axis)));
+            match known_values.get(location) {
+                None => Outcome::Learned { location, value },
+                Some(&known) => solve_outcome(known, value),
+            }
+        }
+        Command::Between {
+            location,
+            first_location,
+            second_location,
+        } => {
+            let two_rational = Rational64::from_integer(2);
+            match (
+                known_values.get(location).copied(),
+                known_values.get(first_location).copied(),
+                known_values.get(second_location).copied(),
+            ) {
+                (None, Some(a), Some(b)) => Outcome::Learned {
+                    location,
+                    value: (a + b) / two_rational,
+                },
+                (Some(loc), None, Some(b)) => Outcome::Learned {
+                    location: first_location,
+                    value: loc * two_rational - b,
+                },
+                (Some(loc), Some(a), None) => Outcome::Learned {
+                    location: second_location,
+                    value: loc * two_rational - a,
+                },
+                (Some(loc), Some(a), Some(b)) => solve_outcome(loc, (a + b) / two_rational),
+                _ => Outcome::Nothing,
+            }
+        }
+        Command::From {
+            location,
+            from_location,
+            offset,
+        } => {
+            let offset = Linear::number(Rational64::from_integer(offset.component(axis)));
+            match (
+                known_values.get(location).copied(),
+                known_values.get(from_location).copied(),
+            ) {
+                (None, Some(from)) => Outcome::Learned {
+                    location,
+                    value: from + offset,
+                },
+                (Some(loc), None) => Outcome::Learned {
+                    location: from_location,
+                    value: loc - offset,
+                },
+                (Some(loc), Some(from)) => solve_outcome(loc, from + offset),
+                (None, None) => Outcome::Nothing,
+            }
+        }
+    }
+}
+
+fn solve_axis<'a>(commands: &[Command<'a>], axis: Axis) -> HashMap<&'a str, Linear> {
+    let mut known_values = HashMap::new();
+    let mut dead_locs: HashSet<&'a str> = HashSet::new();
+    loop {
+        let mut progress = false;
+        for command in commands {
+            match examine(command, axis, &known_values) {
+                Outcome::Learned { location, value } => {
+                    known_values.insert(location, value);
+                    progress = true;
+                }
+                Outcome::SolvedT(t) => {
+                    for value in known_values.values_mut() {
+                        *value = value.substitute(t);
+                    }
+                    progress = true;
+                }
+                Outcome::Nothing => (),
+            }
+        }
+        if !progress {
+            if known_values.values().any(|v| v.as_number().is_none()) {
+                let locs_to_remove: Vec<_> = known_values
+                    .iter()
+                    .filter(|(_, value)| value.as_number().is_none())
+                    .map(|(&loc, _)| loc)
+                    .collect();
+                for loc_to_remove in locs_to_remove {
+                    dbg!(loc_to_remove);
+                    known_values.remove(loc_to_remove);
+                    dead_locs.insert(loc_to_remove);
+                }
+            } else if let Some(loc) = commands
+                .iter()
+                .flat_map(Command::names)
+                .find(|l| !known_values.contains_key(l) && !dead_locs.contains(l))
+            {
+                known_values.insert(loc, Linear::symbol());
+            } else {
+                break;
+            }
+        }
+    }
+
+    known_values
+}
+
+fn find_coordinate<'a>(location: &str, commands: &[Command<'a>], axis: Axis) -> i32 {
+    let known_values = solve_axis(commands, axis);
+    i32::try_from(
+        known_values
+            .get(location)
+            .expect("failed to find value")
+            .as_number()
+            .expect("failed to get number")
+            .to_integer(),
+    )
+    .expect("failed to convert to i32")
 }
 
 pub fn part1(input: &str) -> String {
-    find_shovel(&parse_commands(input).expect("failed to parse commands")).to_string()
+    let commands = parse_commands(input).expect("failed to parse commands");
+    let commands_map = commands
+        .iter()
+        .map(|c| (c.location(), c))
+        .collect::<HashMap<_, _>>();
+    find_location(SHOVEL, &commands_map).to_string()
 }
 
-pub fn part2(_input: &str) -> String {
-    todo!()
+pub fn part2(input: &str) -> String {
+    let commands = parse_commands(input).expect("failed to parse commands");
+    let x_coord = find_coordinate(X, &commands, Axis::X);
+    let y_coord = find_coordinate(X, &commands, Axis::Y);
+    Coords {
+        x: x_coord,
+        y: y_coord,
+    }
+    .to_string()
 }
 
 #[cfg(test)]
@@ -193,8 +472,134 @@ D is between E and B";
     }
 
     #[test]
-    fn test_part2() {
-        let expected_output = "";
-        assert_eq!(part2(SAMPLE_INPUT), expected_output);
+    fn test_linear() {
+        let x = Linear::symbol();
+        let shovel = x + Linear::number(Rational64::from_integer(10));
+        let a = Linear::number(Rational64::from_integer(0));
+        let midpoint = (shovel + x) / Rational64::from_integer(2);
+        let answer1 = midpoint.solve_eq(a);
+        let answer2 = a.solve_eq(midpoint);
+        let ratio = answer1.unwrap();
+        let x_sub = x.substitute(ratio);
+        let shovel_sub = shovel.substitute(ratio);
+
+        assert_eq!(answer1, Some(Rational64::from_integer(-5)));
+        assert_eq!(answer2, Some(Rational64::from_integer(-5)));
+        assert_eq!(x_sub.as_number(), Some(Rational64::from_integer(-5)));
+        assert_eq!(shovel_sub.as_number(), Some(Rational64::from_integer(5)));
+    }
+
+    #[test]
+    fn test_solve_axis() {
+        // A is at 5,20
+        // B is -3,+30 from A
+        // C is at 6,25
+        // C is -2,+10 from D
+        // D is between C and E
+        let commands = [
+            Command::From {
+                location: "B",
+                from_location: "A",
+                offset: Coords { x: -3, y: 30 },
+            },
+            Command::At {
+                location: "A",
+                point: Coords { x: 5, y: 20 },
+            },
+            Command::At {
+                location: "C",
+                point: Coords { x: 6, y: 25 },
+            },
+            Command::From {
+                location: "C",
+                from_location: "D",
+                offset: Coords { x: -2, y: 10 },
+            },
+            Command::Between {
+                location: "D",
+                first_location: "C",
+                second_location: "E",
+            },
+        ];
+
+        // A: 5
+        // B: 2
+        // C: 6
+        // D: 8
+        // E: 10
+        let known_values = solve_axis(&commands, Axis::X);
+
+        assert_eq!(
+            known_values["A"].as_number(),
+            Some(Rational64::from_integer(5))
+        );
+        assert_eq!(
+            known_values["B"].as_number(),
+            Some(Rational64::from_integer(2))
+        );
+        assert_eq!(
+            known_values["C"].as_number(),
+            Some(Rational64::from_integer(6))
+        );
+        assert_eq!(
+            known_values["D"].as_number(),
+            Some(Rational64::from_integer(8))
+        );
+        assert_eq!(
+            known_values["E"].as_number(),
+            Some(Rational64::from_integer(10))
+        );
+    }
+
+    #[test]
+    fn test_solve_axis_cycle() {
+        // A is at 0,0
+        // A is between SHOVEL and X
+        // SHOVEL is +10,+10 from X
+        // G is +0,-0 from H
+
+        let commands = [
+            Command::From {
+                location: "G",
+                from_location: "H",
+                offset: Coords { x: 0, y: 0 },
+            },
+            Command::At {
+                location: "A",
+                point: Coords { x: 0, y: 0 },
+            },
+            Command::Between {
+                location: "A",
+                first_location: "SHOVEL",
+                second_location: "X",
+            },
+            Command::From {
+                location: "SHOVEL",
+                from_location: "X",
+                offset: Coords { x: 10, y: 10 },
+            },
+        ];
+
+        // X: -5, -5
+        // SHOVEL: 5, 5
+        // A: 0, 0
+        // G: unknown
+        // H: unknown
+        let known_values = solve_axis(&commands, Axis::Y);
+
+        assert_eq!(
+            known_values["X"].as_number(),
+            Some(Rational64::from_integer(-5))
+        );
+        assert_eq!(
+            known_values["SHOVEL"].as_number(),
+            Some(Rational64::from_integer(5))
+        );
+        assert_eq!(
+            known_values["A"].as_number(),
+            Some(Rational64::from_integer(0))
+        );
+        assert!(!known_values.contains_key("G"));
+        assert!(!known_values.contains_key("H"));
     }
 }
